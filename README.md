@@ -1,6 +1,8 @@
 # API Inventory
 
-A read-only dashboard of the APIs served by an Azure Application Gateway, built from its access logs. It runs as a scheduled task on a Windows Server and produces a single HTML file.
+A read-only inventory of the APIs served by an Azure Application Gateway, built from its access logs. It runs as a scheduled task on a Windows Server and produces a single HTML file.
+
+It collapses IDs in paths into routes (`/orders/123` becomes `/orders/{id}`) and drops noise. It remembers every route between runs, so each one shows as New, Changed, Active or Unused. Routes that no gateway path rule or known-API list declares are marked Shadow. Each route gets a risk score from 1 to 10. `PLAN.md` section 5 explains how.
 
 Nothing in this repository connects to Azure. There are no credentials, tenant IDs, subscription IDs, or resource names here. Those stay on the server.
 
@@ -29,6 +31,7 @@ powershell -File Update-ApiInventory.ps1             # query Azure, write www\in
 | `dashboard.template.html` | The dashboard layout. The script fills in the data |
 | `www\chart.umd.min.js` | Chart.js, kept in the repo so the page works with no internet |
 | `config\config.example.json` | The settings file to copy and fill in on the server |
+| `config\known-apis.example.txt` | Optional list of declared APIs. Copy to `known-apis.txt` and anything not listed becomes Shadow |
 | `PLAN.md` | How it is built and run |
 | `PERMISSIONS.md` | The Azure roles required, and how the credential is stored |
 | `ACCESS-ACCOUNT.md` | The read-only account name, and the order to create it and its permissions |
@@ -39,6 +42,7 @@ powershell -File Update-ApiInventory.ps1             # query Azure, write www\in
 
 - Tenant ID, client ID, client secret, certificates
 - Subscription IDs, resource group names, gateway names, workspace IDs
-- Log data, or anything derived from it
+- Log data, or anything derived from it (`data\inventory.json` and `www\index.html` are gitignored)
+- Your real `config\known-apis.txt` (gitignored: it names internal routes)
 - The output of `Test-ApiInventorySetup.ps1` (saved under `reports\`, which is gitignored)
 - Server names, IP addresses, or account names

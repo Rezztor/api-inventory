@@ -6,18 +6,19 @@
 <title>API Inventory - Application Gateway</title>
 <script src="chart.umd.min.js"></script>
 <style>
-:root{--bg:#f4f6f8;--card:#fff;--ink:#1c2330;--muted:#667085;--line:#e6e8ec;--head:#1a1a2e;--on:#fff;--c1:#4C72B0;--c2:#DD8452;--c3:#55A868;--c4:#C44E52;--bad:#dc3545;--gap:16px;--r:8px}
+:root{--bg:#f4f6f8;--card:#fff;--ink:#1c2330;--muted:#667085;--line:#e6e8ec;--head:#1a1a2e;--on:#fff;--bad:#dc3545;--gap:16px;--r:8px}
 *{margin:0;padding:0;box-sizing:border-box}
 body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--ink);line-height:1.5}
-.wrap{max-width:1400px;margin:0 auto;padding:var(--gap)}
+.wrap{max-width:1500px;margin:0 auto;padding:var(--gap)}
 header{background:var(--head);color:var(--on);padding:18px 24px;border-radius:var(--r);margin-bottom:var(--gap);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
 header h1{font-size:20px;font-weight:600}
 .sub{font-size:12px;color:rgba(255,255,255,.7)}
-.filters{display:flex;gap:12px;align-items:center}
+.filters{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .filter label{font-size:12px;color:rgba(255,255,255,.7);margin-right:6px}
-.filter select{padding:6px 10px;border:1px solid rgba(255,255,255,.2);border-radius:4px;background:rgba(255,255,255,.1);color:var(--on);font-size:13px}
+.filter select,.filter input{padding:6px 10px;border:1px solid rgba(255,255,255,.2);border-radius:4px;background:rgba(255,255,255,.1);color:var(--on);font-size:13px}
+.filter input::placeholder{color:rgba(255,255,255,.5)}
 .filter select option{background:var(--head)}
-.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--gap);margin-bottom:var(--gap)}
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:var(--gap);margin-bottom:var(--gap)}
 .kpi{background:var(--card);border-radius:var(--r);padding:18px 22px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
 .kpi .lbl{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
 .kpi .val{font-size:28px;font-weight:700}
@@ -26,14 +27,23 @@ header h1{font-size:20px;font-weight:600}
 .charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(400px,1fr));gap:var(--gap);margin-bottom:var(--gap)}
 .panel{background:var(--card);border-radius:var(--r);padding:18px 22px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
 .panel h3{font-size:14px;font-weight:600;margin-bottom:14px}
+.panel .note{font-size:12px;color:var(--muted);margin:-8px 0 12px}
 .panel canvas{max-height:280px}
+.scroll{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-size:13px}
-th{text-align:left;padding:10px 12px;border-bottom:2px solid var(--line);color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.5px;cursor:pointer;white-space:nowrap}
-td{padding:10px 12px;border-bottom:1px solid #f2f3f5}
+th{text-align:left;padding:10px 12px;border-bottom:2px solid var(--line);color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.5px;white-space:nowrap}
+th button{all:unset;cursor:pointer}
+th button:focus-visible{outline:2px solid #4C72B0}
+td{padding:9px 12px;border-bottom:1px solid #f2f3f5;vertical-align:top}
+td.path{font-family:Consolas,monospace;word-break:break-all}
 tr:hover td{background:#fafbfc}
-.badge{padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600}
+.badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600;white-space:nowrap}
 .ok{background:#d4edda;color:#155724}.warn{background:#fff3cd;color:#856404}.bad{background:#f8d7da;color:#721c24}
+.st-New{background:#cfe2ff;color:#084298}.st-Changed{background:#fff3cd;color:#856404}.st-Unused{background:#e2e3e5;color:#41464b}.st-Active{background:#d4edda;color:#155724}
+.flag{display:inline-block;margin:0 4px 2px 0;padding:1px 6px;border-radius:4px;background:#f1f3f5;font-size:11px;white-space:nowrap}
 footer{margin-top:var(--gap);font-size:12px;color:var(--muted)}
+footer p{margin-bottom:4px}
+@media(max-width:1000px){.kpis{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:768px){.charts,.kpis{grid-template-columns:1fr}}
 </style>
 </head>
@@ -45,30 +55,40 @@ footer{margin-top:var(--gap);font-size:12px;color:var(--muted)}
       <div class="sub" id="generated"></div>
     </div>
     <div class="filters">
-      <div class="filter"><label for="f-listener">Listener</label><select id="f-listener"></select></div>
+      <div class="filter"><label for="f-host">Host</label><select id="f-host"></select></div>
+      <div class="filter"><label for="f-status">Status</label><select id="f-status">
+        <option value="all">All</option><option>New</option><option>Changed</option><option>Active</option><option>Unused</option></select></div>
+      <div class="filter"><label for="f-view">Show</label><select id="f-view">
+        <option value="all">All routes</option><option value="shadow">Shadow only</option><option value="risk">Risk 8+</option></select></div>
+      <div class="filter"><label for="f-q">Search</label><input id="f-q" type="search" placeholder="path, pool, listener"></div>
     </div>
   </header>
   <section class="kpis">
-    <div class="kpi"><div class="lbl">Requests (7d)</div><div class="val" id="k-req">–</div><div class="sub" id="k-req-s"></div></div>
-    <div class="kpi"><div class="lbl">Unique routes</div><div class="val" id="k-routes">–</div><div class="sub" id="k-routes-s"></div></div>
-    <div class="kpi"><div class="lbl">Error rate</div><div class="val" id="k-err">–</div><div class="sub" id="k-err-s"></div></div>
-    <div class="kpi"><div class="lbl">p95 latency</div><div class="val" id="k-lat">–</div><div class="sub">weighted across routes</div></div>
+    <div class="kpi"><div class="lbl">Routes</div><div class="val" id="k-routes">–</div><div class="sub" id="k-routes-s"></div></div>
+    <div class="kpi"><div class="lbl">Shadow routes</div><div class="val" id="k-shadow">–</div><div class="sub" id="k-shadow-s"></div></div>
+    <div class="kpi"><div class="lbl">High risk (8+)</div><div class="val" id="k-risk">–</div><div class="sub" id="k-risk-s"></div></div>
+    <div class="kpi"><div class="lbl" id="k-req-l">Requests</div><div class="val" id="k-req">–</div><div class="sub" id="k-err-s"></div></div>
+    <div class="kpi"><div class="lbl">p95 latency</div><div class="val" id="k-lat">–</div><div class="sub">weighted by calls</div></div>
   </section>
   <section class="charts">
-    <div class="panel"><h3>Requests by day</h3><canvas id="c-trend"></canvas></div>
-    <div class="panel"><h3>Top routes by calls</h3><canvas id="c-routes"></canvas></div>
+    <div class="panel"><h3>Requests by day (all traffic)</h3><canvas id="c-trend" role="img" aria-label="Requests by day"></canvas></div>
+    <div class="panel"><h3>Top routes by calls</h3><canvas id="c-routes" role="img" aria-label="Top routes by calls"></canvas></div>
   </section>
   <section class="charts">
-    <div class="panel"><h3>Error rate by route</h3><canvas id="c-errors"></canvas></div>
-    <div class="panel"><h3>Top client IPs</h3><canvas id="c-clients"></canvas></div>
+    <div class="panel"><h3>Highest-risk routes</h3><canvas id="c-risk" role="img" aria-label="Highest-risk routes"></canvas></div>
+    <div class="panel"><h3>Top client IPs (all traffic)</h3><canvas id="c-clients" role="img" aria-label="Top client IPs"></canvas></div>
   </section>
   <section class="panel">
     <h3>Route inventory</h3>
+    <p class="note" id="tbl-note"></p>
+    <div class="scroll">
     <table id="tbl"><thead><tr>
-      <th data-k="method">Method</th><th data-k="path">Path</th><th data-k="listener">Listener</th>
-      <th data-k="pool">Backend pool</th><th data-k="calls">Calls</th>
-      <th data-k="error_pct">Error %</th><th data-k="p95_ms">p95 ms</th><th data-k="last_seen">Last seen</th>
+      <th data-k="status">Status</th><th data-k="risk">Risk</th><th data-k="method">Method</th>
+      <th data-k="host">Host</th><th data-k="path">Path</th><th data-k="pool">Backend pool</th>
+      <th data-k="calls">Calls</th><th data-k="error_pct">Error %</th><th data-k="p95_ms">p95 ms</th>
+      <th data-k="flags">Flags</th><th data-k="first_seen">First seen</th><th data-k="last_seen">Last seen</th>
     </tr></thead><tbody></tbody></table>
+    </div>
   </section>
   <footer id="foot"></footer>
 </div>
@@ -76,100 +96,126 @@ footer{margin-top:var(--gap);font-size:12px;color:var(--muted)}
 const DATA = /*__DATA__*/;
 const COLORS = ["#4C72B0","#DD8452","#55A868","#C44E52","#8172B3","#937860"];
 const charts = {};
-let sortKey = "calls", sortDir = "desc";
+let sortKey = "risk", sortDir = "desc";
 const fmt = n => Number(n).toLocaleString();
+// Paths, hosts and pool names come from request logs, so anyone who can send
+// a request controls them. Escape before building HTML.
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const $ = id => document.getElementById(id);
 
 function rows(){
-  const l = document.getElementById("f-listener").value;
-  return DATA.routes.filter(r => l === "all" || r.listener === l);
+  const h = $("f-host").value, st = $("f-status").value, v = $("f-view").value;
+  const q = $("f-q").value.trim().toLowerCase();
+  return DATA.routes.filter(r =>
+    (h === "all" || r.host === h) && (st === "all" || r.status === st) &&
+    (v === "all" || (v === "shadow" && r.shadow) || (v === "risk" && r.risk >= 8)) &&
+    (!q || [r.path, r.pool, r.listener, r.method].join(" ").toLowerCase().includes(q)));
 }
 
 function render(){
   const rs = rows();
+  const count = s => rs.filter(r => r.status === s).length;
   const calls = rs.reduce((s,r) => s + Number(r.calls), 0);
   const errors = rs.reduce((s,r) => s + Number(r.errors), 0);
   const p95 = calls ? Math.round(rs.reduce((s,r) => s + r.p95_ms * r.calls, 0) / calls) : 0;
   const ep = calls ? 100 * errors / calls : 0;
-  document.getElementById("k-req").textContent = fmt(calls);
-  document.getElementById("k-req-s").textContent = rs.length + " routes in view";
-  document.getElementById("k-routes").textContent = rs.length;
-  document.getElementById("k-routes-s").textContent = new Set(rs.map(r => r.pool)).size + " backend pools";
-  document.getElementById("k-err").textContent = ep.toFixed(2) + "%";
-  const es = document.getElementById("k-err-s");
-  es.textContent = fmt(errors) + " failing calls";
-  es.className = "sub" + (ep > 2 ? " bad" : "");
-  document.getElementById("k-lat").textContent = fmt(p95) + " ms";
+  const shadow = rs.filter(r => r.shadow).length, risky = rs.filter(r => r.risk >= 8).length;
+  $("k-routes").textContent = fmt(rs.length);
+  $("k-routes-s").textContent = `${count("New")} new, ${count("Changed")} changed, ${count("Unused")} unused`;
+  $("k-shadow").textContent = fmt(shadow);
+  $("k-shadow-s").textContent = DATA.shadowBasis.startsWith("off") ? "detection off" : "not declared anywhere";
+  $("k-shadow-s").className = "sub" + (shadow ? " bad" : "");
+  $("k-risk").textContent = fmt(risky);
+  $("k-risk-s").textContent = rs.filter(r => r.risk > 1).length + " routes have at least one flag";
+  $("k-risk-s").className = "sub" + (risky ? " bad" : "");
+  $("k-req").textContent = fmt(calls);
+  $("k-err-s").textContent = ep.toFixed(2) + "% errors (" + fmt(errors) + ")";
+  $("k-err-s").className = "sub" + (ep > 2 ? " bad" : "");
+  $("k-lat").textContent = fmt(p95) + " ms";
 
-  charts.trend.data.labels = DATA.trend.map(t => t.day);
-  charts.trend.data.datasets[0].data = DATA.trend.map(t => t.calls);
-  charts.trend.update("none");
-
-  const top = [...rs].sort((a,b) => b.calls - a.calls).slice(0, 8);
-  charts.routes.data.labels = top.map(r => r.method + " " + r.path);
+  const label = r => r.method + " " + r.path;
+  const top = rs.filter(r => r.calls > 0).sort((a,b) => b.calls - a.calls).slice(0, 8);
+  charts.routes.data.labels = top.map(label);
   charts.routes.data.datasets[0].data = top.map(r => r.calls);
   charts.routes.update("none");
-
-  const errs = [...rs].sort((a,b) => b.error_pct - a.error_pct).slice(0, 8);
-  charts.errors.data.labels = errs.map(r => r.method + " " + r.path);
-  charts.errors.data.datasets[0].data = errs.map(r => r.error_pct);
-  charts.errors.update("none");
+  const risk = rs.filter(r => r.risk > 1).sort((a,b) => b.risk - a.risk || b.calls - a.calls).slice(0, 8);
+  charts.risk.data.labels = risk.map(label);
+  charts.risk.data.datasets[0].data = risk.map(r => r.risk);
+  charts.risk.update("none");
   renderTable(rs);
 }
 
 function renderTable(rs){
+  const val = r => sortKey === "flags" ? r.flags.length : r[sortKey];
   const sorted = [...rs].sort((a,b) => {
-    const c = a[sortKey] < b[sortKey] ? -1 : a[sortKey] > b[sortKey] ? 1 : 0;
+    const c = val(a) < val(b) ? -1 : val(a) > val(b) ? 1 : 0;
     return sortDir === "asc" ? c : -c;
   });
   document.querySelector("#tbl tbody").innerHTML = sorted.map(r => {
-    const cls = r.error_pct >= 10 ? "bad" : r.error_pct >= 2 ? "warn" : "ok";
-    return `<tr><td>${r.method}</td><td>${r.path}</td><td>${r.listener}</td><td>${r.pool}</td>` +
-      `<td>${fmt(r.calls)}</td><td><span class="badge ${cls}">${Number(r.error_pct).toFixed(2)}%</span></td>` +
-      `<td>${fmt(r.p95_ms)}</td><td>${r.last_seen}</td></tr>`;
+    const ec = r.error_pct >= 10 ? "bad" : r.error_pct >= 2 ? "warn" : "ok";
+    const rc = r.risk >= 8 ? "bad" : r.risk >= 4 ? "warn" : "ok";
+    const tip = [r.declared && "declared: " + r.declared, r.change_note && "changed: " + r.change_note, r.listener && "listener: " + r.listener].filter(Boolean).join("\n");
+    const live = r.calls > 0;
+    return `<tr title="${esc(tip)}"><td><span class="badge st-${esc(r.status)}">${esc(r.status)}</span></td>` +
+      `<td><span class="badge ${rc}">${esc(r.risk)}</span></td><td>${esc(r.method)}</td><td>${esc(r.host)}</td>` +
+      `<td class="path">${esc(r.path)}</td><td>${esc(r.pool)}</td><td>${fmt(r.calls)}</td>` +
+      `<td>${live ? `<span class="badge ${ec}">${Number(r.error_pct).toFixed(2)}%</span>` : "–"}</td><td>${live ? fmt(r.p95_ms) : "–"}</td>` +
+      `<td>${r.flags.map(f => `<span class="flag">${esc(f)}</span>`).join("")}</td>` +
+      `<td>${esc(r.first_seen)}</td><td>${esc(r.last_seen)}</td></tr>`;
   }).join("");
+  $("tbl-note").textContent = `${sorted.length} of ${DATA.routes.length} routes. Hover a row for its gateway rule and last change.`;
+  document.querySelectorAll("#tbl th").forEach(th => th.setAttribute("aria-sort",
+    th.dataset.k === sortKey ? (sortDir === "asc" ? "ascending" : "descending") : "none"));
 }
 
-function barChart(id, horizontal, suffix){
-  return new Chart(document.getElementById(id), {
+function barChart(id, color, suffix){
+  return new Chart($(id), {
     type: "bar",
-    data: {labels: [], datasets: [{data: [], backgroundColor: COLORS[0] + "CC", borderRadius: 4}]},
-    options: {responsive: true, maintainAspectRatio: false, animation: false, indexAxis: horizontal ? "y" : "x",
+    data: {labels: [], datasets: [{data: [], backgroundColor: color + "CC", borderRadius: 4}]},
+    options: {responsive: true, maintainAspectRatio: false, animation: false, indexAxis: "y",
       plugins: {legend: {display: false}},
-      scales: {x: {ticks: {callback: v => horizontal ? fmt(v) + suffix : v}}}}
+      scales: {x: {ticks: {callback: v => fmt(v) + suffix}}}}
   });
 }
 
-charts.trend = new Chart(document.getElementById("c-trend"), {
+charts.trend = new Chart($("c-trend"), {
   type: "line",
-  data: {labels: [], datasets: [{label: "Requests", data: [], borderColor: COLORS[0],
-    backgroundColor: COLORS[0] + "20", fill: true, tension: .3, pointRadius: 3}]},
-  options: {responsive: true, maintainAspectRatio: false, animation: false,
-    plugins: {legend: {display: false}}, scales: {x: {grid: {display: false}}}}
+  data: {labels: DATA.trend.map(t => t.day), datasets: [
+    {label: "Requests", data: DATA.trend.map(t => t.calls), borderColor: COLORS[0], backgroundColor: COLORS[0] + "20", fill: true, tension: .3, pointRadius: 3},
+    {label: "Errors", data: DATA.trend.map(t => t.errors), borderColor: COLORS[3], backgroundColor: COLORS[3] + "20", fill: true, tension: .3, pointRadius: 3}]},
+  options: {responsive: true, maintainAspectRatio: false, animation: false, scales: {x: {grid: {display: false}}}}
 });
-charts.routes = barChart("c-routes", true, "");
-charts.errors = barChart("c-errors", true, "%");
-charts.errors.data.datasets[0].backgroundColor = COLORS[3] + "CC";
-charts.clients = barChart("c-clients", true, "");
-charts.clients.data.datasets[0].backgroundColor = COLORS[1] + "CC";
+charts.routes = barChart("c-routes", COLORS[0], "");
+charts.risk = barChart("c-risk", COLORS[3], "");
+charts.risk.options.scales.x.max = 10;
+charts.clients = barChart("c-clients", COLORS[1], "");
 charts.clients.data.labels = DATA.clients.map(c => c.clientIp);
 charts.clients.data.datasets[0].data = DATA.clients.map(c => c.calls);
+charts.clients.update("none");
 
-const sel = document.getElementById("f-listener");
-sel.innerHTML = '<option value="all">All</option>' +
-  [...new Set(DATA.routes.map(r => r.listener))].sort().map(v => `<option>${v}</option>`).join("");
-sel.onchange = render;
-document.querySelectorAll("#tbl th").forEach(th => th.onclick = () => {
-  const k = th.dataset.k;
-  sortDir = sortKey === k && sortDir === "desc" ? "asc" : "desc";
-  sortKey = k;
-  render();
+$("f-host").innerHTML = '<option value="all">All</option>' +
+  [...new Set(DATA.routes.map(r => r.host))].sort().map(v => `<option>${esc(v)}</option>`).join("");
+["f-host","f-status","f-view"].forEach(id => $(id).onchange = render);
+$("f-q").oninput = render;
+document.querySelectorAll("#tbl th").forEach(th => {
+  th.innerHTML = `<button type="button">${th.textContent}</button>`;
+  th.firstChild.onclick = () => {
+    const k = th.dataset.k;
+    sortDir = sortKey === k && sortDir === "desc" ? "asc" : "desc";
+    sortKey = k;
+    render();
+  };
 });
 
-document.getElementById("generated").textContent =
-  (DATA.sample ? "SAMPLE DATA — " : "Generated ") + DATA.generated;
-document.getElementById("foot").textContent =
-  "Source: Application Gateway access logs, aggregated over 7 days. " +
-  "Client IPs are internal data — do not publish this page.";
+$("generated").textContent = (DATA.sample ? "SAMPLE DATA — " : "Generated ") + DATA.generated;
+$("k-req-l").textContent = `Requests (${DATA.window}d, listed routes)`;
+$("foot").innerHTML = [
+  `Routes: requests answered 2xx/304 on at least two days in the last ${DATA.window} days, with IDs in paths collapsed to {id}. ` +
+  "New = first seen in the last week. Changed = listener, rule or backend pool changed. Unused = no qualifying traffic this window; dropped after 90 days.",
+  `Shadow: ${esc(DATA.shadowBasis)}. Gateway rules: ${esc(DATA.gateway)}.`,
+  "Risk 1-10: highest flag weight plus one per extra flag. Weights: shadow 8, old version 7, WAF in detection mode 5, 5xx >= 5% 5, 401/403 >= 20% 4, external callers 3.",
+  "Built from Application Gateway access logs. Client IPs and URLs are internal data: do not publish this page."
+].map(t => `<p>${t}</p>`).join("");
 render();
 </script>
 </body>

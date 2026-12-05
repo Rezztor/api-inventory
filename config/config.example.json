@@ -2,5 +2,14 @@
   "tenantId": "<tenant-id>",
   "clientId": "<app-registration-client-id>",
   "workspaceId": "<log-analytics-workspace-id>",
-  "credentialFile": "C:\\ApiInventory\\config\\credential.txt"
+  "credentialFile": "C:\\ApiInventory\\config\\credential.txt",
+  "gatewayName": "<gateway-name>",
+  "subscriptionId": "<subscription-id>",
+  "resourceGroup": "<resource-group>",
+  "windowDays": 7,
+  "minCalls": 10,
+  "minDays": 2,
+  "newDays": 7,
+  "retireDays": 90,
+  "maxRoutes": 5000
 }

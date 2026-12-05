@@ -208,6 +208,24 @@ if ($cfgOk -and $secretPlain) {
             -Body $body -ContentType 'application/x-www-form-urlencoded' -TimeoutSec 30
         if ($resp.access_token) { $spToken = $resp.access_token; Add-Result PASS 'Token request' ("accepted, valid for {0} min" -f [int]($resp.expires_in / 60)) }
         else { Add-Result FAIL 'Token request' 'response had no access_token' }
+        # Gateway path rules (shadow detection). Optional: the collector runs without them.
+        $gwKeys = @('subscriptionId', 'resourceGroup', 'gatewayName' | Where-Object { $cfg.PSObject.Properties[$_] -and [string]$cfg.$_ -and [string]$cfg.$_ -notmatch '^<.*>$' })
+        if ($gwKeys.Count -eq 3) {
+            try {
+                $body.scope = 'https://management.azure.com/.default'
+                $mt = (Invoke-RestMethod -Method Post -Uri "https://login.microsoftonline.com/$($cfg.tenantId)/oauth2/v2.0/token" -Body $body -ContentType 'application/x-www-form-urlencoded' -TimeoutSec 30).access_token
+                $gwUri = "https://management.azure.com/subscriptions/$($cfg.subscriptionId)/resourceGroups/$($cfg.resourceGroup)/providers/Microsoft.Network/applicationGateways/$($cfg.gatewayName)?api-version=2023-09-01"
+                $gwObj = Invoke-RestMethod -Uri $gwUri -Headers @{ Authorization = "Bearer $mt" } -TimeoutSec 60
+                $nMaps = @($gwObj.properties.urlPathMaps | Where-Object { $_ }).Count
+                $nRules = @($gwObj.properties.requestRoutingRules | Where-Object { $_ }).Count
+                Add-Result PASS 'Gateway config (shadow detection)' ("read {0} routing rules, {1} path maps" -f $nRules, $nMaps)
+                if ($nMaps -eq 0) { Add-Text 'No path maps: every route is behind a basic rule, so shadow detection needs config\known-apis.txt.' }
+            } catch {
+                $t = Get-ErrText $_
+                if ($t -match 'AuthorizationFailed|403') { $t = 'refused - Reader is missing on the gateway' }
+                Add-Result WARN 'Gateway config (shadow detection)' "$t. The collector still runs, without gateway-based shadow detection."
+            }
+        } else { Add-Result INFO 'Gateway config (shadow detection)' 'skipped - gatewayName, subscriptionId and resourceGroup are not all in config.json' }
     } catch {
         $t = Get-ErrText $_
         $hint = $t
@@ -223,16 +241,16 @@ if ($cfgOk -and $secretPlain) {
 # ---------------------------------------------------------------- 5. collector queries present
 Add-Section '5. Collector queries'
 $Queries = @{}
+$SegmentRx = $null
 $collectorPath = Join-Path $Root 'Update-ApiInventory.ps1'
 if (Test-Path $collectorPath) {
-    $src = Get-Content $collectorPath -Raw
-    foreach ($n in 'RouteQuery', 'TrendQuery', 'ClientQuery') {
-        $pat = '\$' + $n + '\s*=\s*@''\r?\n(.*?)\r?\n''@'
-        $m = [regex]::Match($src, $pat, [Text.RegularExpressions.RegexOptions]::Singleline)
-        if ($m.Success) { $Queries[$n] = $m.Groups[1].Value }
-    }
+    try {
+        $shown = (& powershell -NoProfile -ExecutionPolicy Bypass -File $collectorPath -ShowQueries -ConfigPath $ConfigPath | Out-String) | ConvertFrom-Json
+        foreach ($p in $shown.queries.PSObject.Properties) { $Queries[$p.Name] = [string]$p.Value }
+        $SegmentRx = [string]$shown.segmentRx
+    } catch { Add-Result FAIL 'Queries read from the collector' (Get-ErrText $_) }
     if ($Queries.Count -eq 3) { Add-Result PASS 'Queries read from the collector' 'RouteQuery, TrendQuery, ClientQuery' }
-    else { Add-Result FAIL 'Queries read from the collector' ("found {0} of 3" -f $Queries.Count) }
+    elseif ($Queries.Count) { Add-Result FAIL 'Queries read from the collector' ("found {0} of 3" -f $Queries.Count) }
 } else { Add-Result FAIL 'Collector script' 'missing' }
 
 # ---------------------------------------------------------------- 6. azure discovery
@@ -389,10 +407,10 @@ function Test-LogAnalytics([string]$Ws, [string]$Token, [string]$Label) {
     }
 
     try {
-        $p = @(Invoke-La $Ws $Token 'print a = tostring(parse_url("/api/v1/customers?x=1").Path)')
-        if ($p[0].a -eq '/api/v1/customers') { Add-Result PASS 'parse_url on a relative path' 'returns the path' }
-        else { Add-Result WARN 'parse_url on a relative path' ("returns '{0}', so route paths in the dashboard would be blank. Use extract() or split() instead." -f $p[0].a) }
-    } catch { Add-Result WARN 'parse_url check' (Get-ErrText $_) }
+        $p = @(Invoke-La $Ws $Token ('print a = replace_regex(replace_regex("/api/v1/customers/123/7/", @"{0}", "/{{id}}/"), @"{0}", "/{{id}}/")' -f $SegmentRx))
+        if ($p[0].a -eq '/api/v1/customers/{id}/{id}/') { Add-Result PASS 'Path normalisation in Kusto' 'IDs collapse to {id}' }
+        else { Add-Result FAIL 'Path normalisation in Kusto' ("returned '{0}' - routes would not collapse" -f $p[0].a) }
+    } catch { Add-Result FAIL 'Path normalisation in Kusto' (Get-ErrText $_) }
 
     foreach ($n in 'RouteQuery', 'TrendQuery', 'ClientQuery') {
         if (-not $Queries.ContainsKey($n)) { continue }

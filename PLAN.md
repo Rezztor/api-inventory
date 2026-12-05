@@ -89,8 +89,10 @@ Task Scheduler (every 6h, service account)
 Update-ApiInventory.ps1
         |  token from login.microsoftonline.com (credential is DPAPI encrypted)
         |  3 KQL queries, aggregated, against api.loganalytics.azure.com
+        |  gateway path rules from management.azure.com (optional, for Shadow)
         v
-www\index.html   (dashboard.template.html with the data embedded)
+data\inventory.json   (route history: New / Changed / Unused)
+www\index.html        (dashboard.template.html with the data embedded)
 ```
 
 Setup on the server, in order:
@@ -119,36 +121,58 @@ Setup on the server, in order:
   other people (see `SERVER-REQUIREMENTS.md` section 6).
 - The script never changes anything in Azure. It only reads.
 
-## 5. KQL shape (Log Analytics)
+## 5. How discovery works
 
-```kusto
-AGWAccessLogs
-| where TimeGenerated > ago(7d)
-| extend route = strcat(httpMethod, " ", requestUri)   // trim query string upstream
-| summarize calls = count(),
-            errors = countif(httpStatus >= 400),
-            p95_ms = percentile(timeTaken, 95),
-            last_seen = max(TimeGenerated)
-      by listenerName, route, backendPoolName
-| extend error_pct = round(100.0 * errors / calls, 2)
-| order by calls desc
-```
+Modelled on how API discovery products do it (Cloudflare API Shield, Wallarm,
+F5): collect traffic, keep only real API calls, collapse IDs, drop noise,
+compare with what is declared, track changes over time. Request and response
+bodies are not in the access log, so schema learning, sensitive-data and
+auth-type detection are out of scope. Those need APIM + Defender for APIs.
 
-Exact column names depend on resource-specific vs legacy `AzureDiagnostics`
-schema — confirm against a sample row before building the job.
+1. **Normalise.** The query string is dropped, and path segments that are IDs
+   (numbers, GUIDs, dates, long hex, long tokens, e-mail addresses) become
+   `{id}`. A route is `METHOD host/path`, for example
+   `GET api.contoso.com/api/v1/orders/{id}`.
+2. **Filter noise.** `OPTIONS`/`HEAD` and static files are dropped. A route
+   must have at least `minCalls` 2xx/304 answers on at least `minDays`
+   separate days in the last `windowDays` days. Scanners (all 404) and
+   one-day spikes never become routes. Error counts still include everything.
+3. **Keep history.** `data\inventory.json` holds every route seen.
+   - **New**: first seen in the last `newDays` days. The first run is the baseline, so nothing in it is New.
+   - **Changed**: its listener, rule or backend pool changed in the last `newDays` days.
+   - **Unused**: no qualifying traffic in this window. Dropped after `retireDays` unseen.
+4. **Shadow.** If `config\known-apis.txt` exists, any route not listed there is
+   Shadow. Otherwise the job reads the gateway (Reader, `management.azure.com`).
+   Any route that reaches a backend only through a path map's *default* rule,
+   rather than an explicit path rule, is Shadow. Routes behind a basic rule are
+   not flagged, because a basic rule sends every path on.
+5. **Risk 1–10.** The highest flag weight plus one per extra flag:
+   - shadow 8
+   - old version still called while a higher `/vN` exists 7
+   - WAF in detection mode 5
+   - 5xx ≥ 5% 5
+   - 401/403 ≥ 20% 4
+   - external (non-private IPv4) callers 3
+
+All aggregation runs in KQL, so the server only ever sees one row per route.
+`Update-ApiInventory.ps1 -ShowQueries` prints the exact KQL. The defaults
+(`windowDays` 7, `minCalls` 10, `minDays` 2, `newDays` 7, `retireDays` 90,
+`maxRoutes` 5000) can be overridden in `config.json`. If a run hits
+`maxRoutes`, `logs\run.log` says so: an ID format is probably not being
+collapsed.
 
 ## 6. Build phases
 
-1. **Collector and dashboard** — done. `Update-ApiInventory.ps1` plus
-   `dashboard.template.html`. Verified with `-SelfTest` and by rendering the
-   output in a browser. Not yet run against Azure.
+1. **Collector and dashboard** — done. Verified with `-SelfTest`, an offline
+   Kusto parse of the queries against the `AGWAccessLogs` schema, and a
+   browser render. Not yet run against Azure.
 2. **Confirm the data path** — diagnostic setting exists? which workspace?
    One sample query returning rows. Blocked on the roles in section 3.
 3. **First real run** — fill in `config\config.json`, run `-Setup`, run the
    script once by hand, check `www\index.html`.
 4. **Schedule** — Task Scheduler entry, 6h, log its own success/failure.
-5. **Diffs over time** (later) — keep the last JSON, flag routes that are new
-   or disappeared since the previous run. That is the actual inventory value.
+5. **Inventory over time** — done: New / Changed / Unused / Shadow and risk,
+   kept in `data\inventory.json`.
 
 ## 7. Open questions
 

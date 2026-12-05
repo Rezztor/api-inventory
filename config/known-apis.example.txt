@@ -1,0 +1,12 @@
+# Copy to config\known-apis.txt to turn on list-based shadow detection.
+# When this file exists, every route NOT listed here is marked Shadow, and the
+# gateway path rules are no longer used for that.
+#
+# One route per line: "METHOD /path" or just "/path" for any method.
+# * matches anything, including slashes. IDs in paths appear as {id}.
+# Lines starting with # are ignored.
+
+GET  /api/v1/customers/*
+POST /api/v1/orders
+/api/v2/*
+/health

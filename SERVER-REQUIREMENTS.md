@@ -36,7 +36,7 @@ HTTPS (443) to:
 |---|---|
 | `login.microsoftonline.com` | Get the Entra token |
 | `api.loganalytics.azure.com` | Run the KQL query |
-| `management.azure.com` | Read the gateway configuration (only if the job does this) |
+| `management.azure.com` | Read the gateway's path rules for Shadow detection (optional: without it the job still runs, with Shadow detection off unless `config\known-apis.txt` exists) |
 
 The server sits behind the corporate web proxy, which returns HTTP 407 to calls that do not authenticate. Either:
 

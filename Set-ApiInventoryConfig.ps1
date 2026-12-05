@@ -185,6 +185,8 @@ $cfg = [ordered]@{
     resourceGroup  = [string]$chosen.rg
     logTable       = if ($dest) { [string]$dest.Table } else { '' }
 }
+# Keep anything else already in config.json (windowDays, minCalls, ...).
+if ($existing) { foreach ($p in $existing.PSObject.Properties) { if (-not $cfg.Contains($p.Name)) { $cfg[$p.Name] = $p.Value } } }
 
 Write-Host ''
 Write-Host 'config.json:' -ForegroundColor White
