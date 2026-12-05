@@ -1,7 +1,14 @@
 # Set-ApiInventoryConfig.ps1
-# Uses the account already signed in with `az login` to find the tenant,
-# the Application Gateway and the Log Analytics workspace, then writes the
-# values it can prove into config\config.json.
+# Uses the account already signed in to Azure to find the tenant, the
+# Application Gateway and the Log Analytics workspace, then writes the values
+# it can prove into config\config.json.
+#
+# It accepts either sign-in. The Az PowerShell module is tried first:
+#   Connect-AzAccount            # once, in the same PowerShell window
+#   powershell -File Set-ApiInventoryConfig.ps1
+# The Azure CLI also works:
+#   az login
+#   powershell -File Set-ApiInventoryConfig.ps1
 #
 #   powershell -File Set-ApiInventoryConfig.ps1            # show what it would write
 #   powershell -File Set-ApiInventoryConfig.ps1 -Write     # write config.json
@@ -70,28 +77,49 @@ function Invoke-AzJson([string[]]$AzArgs) {
 function Write-Step([string]$Text) { Write-Host $Text -ForegroundColor Cyan }
 function Write-Warn([string]$Text) { Write-Host "  ! $Text" -ForegroundColor Yellow }
 
-if (-not (Get-Command az -ErrorAction SilentlyContinue)) { throw "Azure CLI is not installed on this machine." }
-try { $acct = Invoke-AzJson @('account', 'show') } catch { throw "Not signed in. Run 'az login' first, then run this again." }
-Write-Step ("Signed in as {0} (tenant {1})" -f $acct.user.name, $acct.tenantId)
+# --- sign-in: Az PowerShell module first, then the az command ---------------
+$backend = $null
+$azModule = Get-Module -ListAvailable -Name Az.Accounts | Select-Object -First 1
+if ($azModule) {
+    Import-Module Az.Accounts -ErrorAction Stop
+    $ctx = Get-AzContext
+    if (-not $ctx) { throw "The Az module is installed but nobody is signed in. In this same window run Connect-AzAccount, then run this script again." }
+    $backend = 'module'
+    $acct = [pscustomobject]@{ tenantId = $ctx.Tenant.Id; user = $ctx.Account.Id }
+    $subs = @(Get-AzSubscription -ErrorAction Stop | Where-Object { $_.State -eq 'Enabled' } | ForEach-Object { [pscustomobject]@{ name = $_.Name; id = $_.Id } })
+} elseif (Get-Command az -ErrorAction SilentlyContinue) {
+    try { $shown = Invoke-AzJson @('account', 'show') } catch { throw "The Azure CLI is installed but nobody is signed in. Run 'az login', then run this script again." }
+    $backend = 'cli'
+    $acct = [pscustomobject]@{ tenantId = $shown.tenantId; user = $shown.user.name }
+    $subs = @(Invoke-AzJson @('account', 'list', '--query', '[?state==''Enabled''].{name:name,id:id}') | Where-Object { $_.id })
+} else {
+    throw "Neither the Az PowerShell module nor the Azure CLI is installed."
+}
+Write-Step ("Signed in as {0} (tenant {1}) via the {2}" -f $acct.user, $acct.tenantId, $(if ($backend -eq 'module') {'Az PowerShell module'} else {'Azure CLI'}))
 
-$subs = @(Invoke-AzJson @('account', 'list', '--query', '[?state==''Enabled''].{name:name,id:id}') | Where-Object { $_.id })
 if ($SubscriptionId) { $subs = @($subs | Where-Object { $_.id -eq $SubscriptionId }) }
-if ($subs.Count -eq 0) { throw "No enabled subscriptions to scan. Check 'az account list'." }
+if ($subs.Count -eq 0) { throw "No enabled subscriptions to scan." }
 
 $wsByResId = @{}
 $gateways = New-Object System.Collections.ArrayList
 foreach ($s in $subs) {
     Write-Step ("Scanning subscription '{0}'..." -f $s.name)
+    if ($backend -eq 'module') { Set-AzContext -Subscription $s.id -ErrorAction Stop | Out-Null }
     try {
-        foreach ($w in @(Invoke-AzJson @('monitor', 'log-analytics', 'workspace', 'list', '--subscription', $s.id, '--query', '[].{name:name,rg:resourceGroup,id:id,customerId:customerId}'))) {
-            $wsByResId[$w.id.ToLower()] = $w
+        if ($backend -eq 'module') {
+            $ws = @(Get-AzOperationalInsightsWorkspace -ErrorAction Stop | ForEach-Object { [pscustomobject]@{ name = $_.Name; rg = $_.ResourceGroupName; id = $_.ResourceId; customerId = $_.CustomerId.Guid } })
+        } else {
+            $ws = @(Invoke-AzJson @('monitor', 'log-analytics', 'workspace', 'list', '--subscription', $s.id, '--query', '[].{name:name,rg:resourceGroup,id:id,customerId:customerId}'))
         }
+        foreach ($w in $ws) { $wsByResId[$w.id.ToLower()] = $w }
     } catch { Write-Warn ("workspaces: " + $_.Exception.Message) }
     try {
-        foreach ($g in @(Invoke-AzJson @('network', 'application-gateway', 'list', '--subscription', $s.id, '--query', '[].{name:name,rg:resourceGroup,id:id,tier:sku.tier,state:operationalState}'))) {
-            $g | Add-Member -NotePropertyName sub -NotePropertyValue $s.id -Force
-            [void]$gateways.Add($g)
+        if ($backend -eq 'module') {
+            $gs = @(Get-AzApplicationGateway -ErrorAction Stop | ForEach-Object { [pscustomobject]@{ name = $_.Name; rg = $_.ResourceGroupName; id = $_.Id; tier = $_.Sku.Tier.ToString(); state = $_.OperationalState.ToString() } })
+        } else {
+            $gs = @(Invoke-AzJson @('network', 'application-gateway', 'list', '--subscription', $s.id, '--query', '[].{name:name,rg:resourceGroup,id:id,tier:sku.tier,state:operationalState}'))
         }
+        foreach ($g in $gs) { $g | Add-Member -NotePropertyName sub -NotePropertyValue $s.id -Force; [void]$gateways.Add($g) }
     } catch { Write-Warn ("gateways: " + $_.Exception.Message) }
 }
 if ($gateways.Count -eq 0) { throw "No Application Gateway found in the scanned subscriptions." }
@@ -110,8 +138,18 @@ Write-Step ("Gateway '{0}' in resource group {1}" -f $chosen.name, $chosen.rg)
 $dest = $null
 $note = $null
 try {
-    $ds = Invoke-AzJson @('monitor', 'diagnostic-settings', 'list', '--resource', $chosen.id)
-    $items = @($ds); if ($ds.value) { $items = @($ds.value) }
+    if ($backend -eq 'module') {
+        $items = @(Get-AzDiagnosticSetting -ResourceId $chosen.id -ErrorAction Stop | ForEach-Object {
+            [pscustomobject]@{
+                logs = @($_.Log | ForEach-Object { [pscustomobject]@{ enabled = $_.Enabled; category = $_.Category; categoryGroup = $_.CategoryGroup } })
+                workspaceId = $_.WorkspaceId
+                logAnalyticsDestinationType = $_.LogAnalyticsDestinationType
+            }
+        })
+    } else {
+        $ds = Invoke-AzJson @('monitor', 'diagnostic-settings', 'list', '--resource', $chosen.id)
+        $items = @($ds); if ($ds.value) { $items = @($ds.value) }
+    }
     foreach ($d in $items) {
         $hasAccess = [bool]@($d.logs | Where-Object { $_.enabled -and ($_.category -eq 'ApplicationGatewayAccessLog' -or $_.categoryGroup -eq 'allLogs') }).Count
         if (-not $hasAccess -or -not $d.workspaceId) { continue }
