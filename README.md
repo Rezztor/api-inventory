@@ -26,6 +26,7 @@ powershell -File Update-ApiInventory.ps1             # query Azure, write www\in
 | `config\config.example.json` | The settings file to copy and fill in on the server |
 | `PLAN.md` | How it is built and run |
 | `PERMISSIONS.md` | The Azure roles required, and how the credential is stored |
+| `ACCESS-ACCOUNT.md` | The read-only account name, and the order to create it and its permissions |
 | `SERVER-REQUIREMENTS.md` | What the Windows Server needs |
 | `api-inventory-sample.html` | An earlier mockup with invented data. The real output is `www\index.html` |
 
