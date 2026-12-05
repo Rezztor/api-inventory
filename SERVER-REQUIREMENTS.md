@@ -72,11 +72,8 @@ The page must be served over HTTP or HTTPS, not opened as a file, if it loads it
 
 ## 7. Chart library
 
-The sample loads Chart.js from a CDN. Viewers may not have internet access, so keep a local copy next to the HTML file and point the page at that. Download it once, from the server or from a machine that can reach the internet:
-
-```powershell
-Invoke-WebRequest "https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js" -OutFile "C:\ApiInventory\www\chart.umd.min.js"
-```
+The dashboard loads Chart.js from `www\chart.umd.min.js`, which is in the repo,
+so viewers need no internet access. Do not point the page at a CDN.
 
 ## 8. Folders
 

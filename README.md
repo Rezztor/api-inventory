@@ -24,7 +24,7 @@ powershell -File Update-ApiInventory.ps1             # query Azure, write www\in
 | `Update-ApiInventory.ps1` | Reads the access logs and writes the dashboard |
 | `Test-ApiInventorySetup.ps1` | Read-only test: checks this machine, the config, the sign-in, and whether the current setup can actually query the logs |
 | `dashboard.template.html` | The dashboard layout. The script fills in the data |
-| `www\chart.umd.min.js` | Chart.js, kept locally so viewers need no internet |
+| `www\chart.umd.min.js` | Chart.js, kept in the repo so the page works with no internet |
 | `config\config.example.json` | The settings file to copy and fill in on the server |
 | `PLAN.md` | How it is built and run |
 | `PERMISSIONS.md` | The Azure roles required, and how the credential is stored |

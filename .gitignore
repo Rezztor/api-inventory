@@ -1,5 +1,6 @@
 config/config.json
 config/credential.txt
-www/
+www/*
+!www/chart.umd.min.js
 logs/
 reports/

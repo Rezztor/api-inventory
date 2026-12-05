@@ -107,7 +107,7 @@ else { Add-Result FAIL 'TLS 1.2' 'not available' }
 
 foreach ($f in 'Update-ApiInventory.ps1', 'dashboard.template.html', 'www\chart.umd.min.js') {
     if (Test-Path (Join-Path $Root $f)) { Add-Result PASS "File $f" '' }
-    else { Add-Result FAIL "File $f" 'missing - copy it from the repo (www\chart.umd.min.js is not in git, see README)' }
+    else { Add-Result FAIL "File $f" 'missing from the project folder - pull the latest from the repo' }
 }
 
 # DPAPI roundtrip, same pattern the collector uses
