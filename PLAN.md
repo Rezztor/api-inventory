@@ -95,12 +95,17 @@ www\index.html   (dashboard.template.html with the data embedded)
 
 Setup on the server, in order:
 
-1. Copy `config\config.example.json` to `config\config.json` and fill in the
-   tenant id, client id, and workspace id.
-2. `powershell -File Update-ApiInventory.ps1 -Setup` and enter the client secret.
-   This writes `config\credential.txt`, encrypted for the account that ran it,
-   so run it as the service account. `config\` is gitignored.
-3. `powershell -File Test-ApiInventorySetup.ps1` and read the summary. It
+1. `powershell -File Set-ApiInventoryConfig.ps1` uses the account already
+   signed in with `az login` to find the gateway and the workspace, and shows
+   what it would write. Add `-Write` to save `config\config.json`. It fills the
+   tenant and the workspace Customer ID. It cannot know the app registration,
+   so `clientId` stays for you to fill in. If it lists several gateways, rerun
+   with `-GatewayName`.
+2. Fill in `clientId`, then `powershell -File Update-ApiInventory.ps1 -Setup`
+   and enter the client secret. This writes `config\credential.txt`, encrypted
+   for the account that ran it, so run it as the service account. `config\` is
+   gitignored.
+3. `powershell -File Test-ApiInventorySetup.ps1` and read the summary.
    changes nothing. It checks the machine, the stored secret, the sign-in, the
    roles, and runs the collector's own queries against the logs. It also lists
    the gateways, workspaces and Customer IDs it can see, which is what step 1

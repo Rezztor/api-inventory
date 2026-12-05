@@ -56,6 +56,8 @@ function Read-Config {
         throw "No config at $ConfigPath. Copy config\config.example.json and fill it in."
     }
     $cfg = Get-Content $ConfigPath -Raw | ConvertFrom-Json
+    # Extra keys (gatewayName, subscriptionId, resourceGroup, logTable) are
+    # notes written by Set-ApiInventoryConfig.ps1. Only these four are required.
     foreach ($key in 'tenantId','clientId','workspaceId','credentialFile') {
         if (-not $cfg.$key) { throw "config is missing '$key'." }
     }
