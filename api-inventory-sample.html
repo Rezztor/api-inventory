@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>API Inventory — Application Gateway</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js"></script>
+<style>
+:root{
+  --bg-primary:#f8f9fa; --bg-card:#ffffff; --bg-header:#1a1a2e;
+  --text-primary:#212529; --text-secondary:#6c757d; --text-on-dark:#ffffff;
+  --color-1:#4C72B0; --color-2:#DD8452; --color-3:#55A868; --color-4:#C44E52;
+  --positive:#28a745; --negative:#dc3545; --gap:16px; --radius:8px;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg-primary);color:var(--text-primary);line-height:1.5}
+.dashboard-container{max-width:1400px;margin:0 auto;padding:var(--gap)}
+.dashboard-header{background:var(--bg-header);color:var(--text-on-dark);padding:20px 24px;border-radius:var(--radius);margin-bottom:var(--gap);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+.dashboard-header h1{font-size:20px;font-weight:600}
+.sub{font-size:12px;color:rgba(255,255,255,.65)}
+.filters{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.filter-group{display:flex;align-items:center;gap:6px}
+.filter-group label{font-size:12px;color:rgba(255,255,255,.7)}
+.filter-group select{padding:6px 10px;border:1px solid rgba(255,255,255,.2);border-radius:4px;background:rgba(255,255,255,.1);color:var(--text-on-dark);font-size:13px}
+.filter-group select option{background:var(--bg-header)}
+.kpi-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:var(--gap);margin-bottom:var(--gap)}
+.kpi-card{background:var(--bg-card);border-radius:var(--radius);padding:20px 24px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.kpi-label{font-size:13px;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px}
+.kpi-value{font-size:28px;font-weight:700}
+.kpi-change{font-size:13px;font-weight:500;color:var(--text-secondary)}
+.kpi-change.bad{color:var(--negative)}
+.chart-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(400px,1fr));gap:var(--gap);margin-bottom:var(--gap)}
+.chart-container{background:var(--bg-card);border-radius:var(--radius);padding:20px 24px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.chart-container h3{font-size:14px;font-weight:600;margin-bottom:16px}
+.chart-container canvas{max-height:280px}
+.table-section{background:var(--bg-card);border-radius:var(--radius);padding:20px 24px;box-shadow:0 1px 3px rgba(0,0,0,.08);overflow-x:auto}
+.data-table{width:100%;border-collapse:collapse;font-size:13px}
+.data-table thead th{text-align:left;padding:10px 12px;border-bottom:2px solid #dee2e6;color:var(--text-secondary);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.5px;white-space:nowrap;cursor:pointer;user-select:none}
+.data-table tbody td{padding:10px 12px;border-bottom:1px solid #f0f0f0}
+.data-table tbody tr:hover{background:#f8f9fa}
+.badge{padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600}
+.badge.ok{background:#d4edda;color:#155724}
+.badge.warn{background:#fff3cd;color:#856404}
+.badge.bad{background:#f8d7da;color:#721c24}
+footer{margin-top:var(--gap);font-size:12px;color:var(--text-secondary)}
+@media(max-width:768px){.chart-row{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="dashboard-container">
+  <header class="dashboard-header">
+    <div>
+      <h1>API Inventory — Application Gateway</h1>
+      <div class="sub">SAMPLE DATA — replace with AGWAccessLogs aggregation</div>
+    </div>
+    <div class="filters">
+      <div class="filter-group">
+        <label for="f-gw">Gateway</label>
+        <select id="f-gw"></select>
+      </div>
+      <div class="filter-group">
+        <label for="f-listener">Listener</label>
+        <select id="f-listener"></select>
+      </div>
+    </div>
+  </header>
+
+  <section class="kpi-row">
+    <div class="kpi-card"><div class="kpi-label">Requests (7d)</div><div class="kpi-value" id="k-req">–</div><div class="kpi-change" id="k-req-sub"></div></div>
+    <div class="kpi-card"><div class="kpi-label">Unique routes</div><div class="kpi-value" id="k-routes">–</div><div class="kpi-change" id="k-routes-sub"></div></div>
+    <div class="kpi-card"><div class="kpi-label">Error rate</div><div class="kpi-value" id="k-err">–</div><div class="kpi-change" id="k-err-sub"></div></div>
+    <div class="kpi-card"><div class="kpi-label">p95 latency</div><div class="kpi-value" id="k-lat">–</div><div class="kpi-change">across filtered routes</div></div>
+  </section>
+
+  <section class="chart-row">
+    <div class="chart-container"><h3>Requests by day</h3><canvas id="c-trend"></canvas></div>
+    <div class="chart-container"><h3>Status codes</h3><canvas id="c-status"></canvas></div>
+  </section>
+  <section class="chart-row">
+    <div class="chart-container"><h3>Top routes by calls</h3><canvas id="c-routes"></canvas></div>
+    <div class="chart-container"><h3>Top client IPs</h3><canvas id="c-clients"></canvas></div>
+  </section>
+
+  <section class="table-section">
+    <h3 style="font-size:14px;margin-bottom:12px">Route inventory</h3>
+    <table class="data-table" id="tbl">
+      <thead><tr>
+        <th data-k="method">Method</th><th data-k="path">Path</th><th data-k="listener">Listener</th>
+        <th data-k="pool">Backend pool</th><th data-k="calls">Calls</th>
+        <th data-k="error_pct">Error %</th><th data-k="p95_ms">p95 ms</th><th data-k="last_seen">Last seen</th>
+      </tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+  <footer>Sample data, 7-day window. Real build reads inventory.json produced by the scheduled KQL job (see PLAN.md).</footer>
+</div>
+
+<script>
+// ponytail: sample data, shape matches the KQL aggregation in PLAN.md section 5.
+const ROUTES = [
+  {gw:"appgw-prod-01",listener:"https-api",method:"GET", path:"/api/v1/customers",     pool:"aks-customers", calls:482310,errors:2411, p95_ms:86,  last_seen:"2026-12-05"},
+  {gw:"appgw-prod-01",listener:"https-api",method:"POST",path:"/api/v1/orders",        pool:"aks-orders",    calls:190442,errors:3810, p95_ms:240, last_seen:"2026-12-05"},
+  {gw:"appgw-prod-01",listener:"https-api",method:"GET", path:"/api/v1/orders/{id}",   pool:"aks-orders",    calls:155003,errors:620,  p95_ms:54,  last_seen:"2026-12-05"},
+  {gw:"appgw-prod-01",listener:"https-api",method:"GET", path:"/api/v2/products",      pool:"aks-catalog",   calls:98870, errors:494,  p95_ms:130, last_seen:"2026-12-05"},
+  {gw:"appgw-prod-01",listener:"https-api",method:"PUT", path:"/api/v1/customers/{id}",pool:"aks-customers", calls:22190, errors:1109, p95_ms:410, last_seen:"2026-12-04"},
+  {gw:"appgw-prod-01",listener:"https-legacy",method:"GET",path:"/legacy/soap/billing",pool:"vmss-legacy",   calls:18440, errors:3688, p95_ms:1200,last_seen:"2026-12-03"},
+  {gw:"appgw-prod-01",listener:"https-api",method:"DELETE",path:"/api/v1/orders/{id}", pool:"aks-orders",    calls:9021,  errors:180,  p95_ms:75,  last_seen:"2026-12-05"},
+  {gw:"appgw-prod-01",listener:"https-internal",method:"GET",path:"/health",           pool:"aks-customers", calls:40320, errors:0,    p95_ms:4,   last_seen:"2026-12-05"},
+  {gw:"appgw-dr-01",  listener:"https-api",method:"GET", path:"/api/v1/customers",     pool:"aks-customers", calls:12040, errors:241,  p95_ms:97,  last_seen:"2026-12-05"},
+  {gw:"appgw-dr-01",  listener:"https-api",method:"POST",path:"/api/v1/orders",        pool:"aks-orders",    calls:5110,  errors:306,  p95_ms:380, last_seen:"2026-12-04"}
+];
+ROUTES.forEach(r => r.error_pct = +(100*r.errors/r.calls).toFixed(2));
+
+const TREND = {
+  "appgw-prod-01":[612000,640100,599400,671200,655800,701300,724400],
+  "appgw-dr-01":  [14200,15100,13800,16020,15540,17110,18440]
+};
+const DAYS = ["Nov 29","Nov 30","Dec 1","Dec 2","Dec 3","Dec 4","Dec 5"];
+const STATUS = {"2xx":88.4,"3xx":3.1,"4xx":6.9,"5xx":1.6};
+const CLIENTS = [["10.4.12.8",210440],["10.4.12.9",188210],["10.8.0.14",96400],["203.0.113.42",40210],["198.51.100.7",22190]];
+const COLORS = ["#4C72B0","#DD8452","#55A868","#C44E52","#8172B3","#937860"];
+
+const charts = {};
+let sortKey = "calls", sortDir = "desc";
+
+function opts(sel, values){
+  sel.innerHTML = '<option value="all">All</option>' +
+    values.map(v=>`<option>${v}</option>`).join("");
+}
+function filtered(){
+  const g = document.getElementById("f-gw").value;
+  const l = document.getElementById("f-listener").value;
+  return ROUTES.filter(r => (g==="all"||r.gw===g) && (l==="all"||r.listener===l));
+}
+function fmt(n){return n.toLocaleString()}
+
+function render(){
+  const rows = filtered();
+  const calls = rows.reduce((s,r)=>s+r.calls,0);
+  const errors = rows.reduce((s,r)=>s+r.errors,0);
+  const p95 = rows.length ? Math.round(rows.reduce((s,r)=>s+r.p95_ms*r.calls,0)/calls) : 0;
+  document.getElementById("k-req").textContent = fmt(calls);
+  document.getElementById("k-req-sub").textContent = rows.length+" routes in view";
+  document.getElementById("k-routes").textContent = rows.length;
+  document.getElementById("k-routes-sub").textContent = new Set(rows.map(r=>r.pool)).size+" backend pools";
+  const ep = calls ? (100*errors/calls) : 0;
+  document.getElementById("k-err").textContent = ep.toFixed(2)+"%";
+  document.getElementById("k-err-sub").textContent = fmt(errors)+" failing calls";
+  document.getElementById("k-err-sub").className = "kpi-change"+(ep>2?" bad":"");
+  document.getElementById("k-lat").textContent = fmt(p95)+" ms";
+
+  const gw = document.getElementById("f-gw").value;
+  const series = gw==="all"
+    ? DAYS.map((_,i)=>TREND["appgw-prod-01"][i]+TREND["appgw-dr-01"][i])
+    : TREND[gw];
+  charts.trend.data.datasets[0].data = series; charts.trend.update("none");
+
+  const top = [...rows].sort((a,b)=>b.calls-a.calls).slice(0,6);
+  charts.routes.data.labels = top.map(r=>r.method+" "+r.path);
+  charts.routes.data.datasets[0].data = top.map(r=>r.calls);
+  charts.routes.update("none");
+  renderTable(rows);
+}
+
+function renderTable(rows){
+  const sorted = [...rows].sort((a,b)=>{
+    const c = a[sortKey]<b[sortKey]?-1:a[sortKey]>b[sortKey]?1:0;
+    return sortDir==="asc"?c:-c;
+  });
+  document.querySelector("#tbl tbody").innerHTML = sorted.map(r=>{
+    const cls = r.error_pct>=10?"bad":r.error_pct>=2?"warn":"ok";
+    return `<tr><td>${r.method}</td><td>${r.path}</td><td>${r.listener}</td><td>${r.pool}</td>`+
+      `<td>${fmt(r.calls)}</td><td><span class="badge ${cls}">${r.error_pct.toFixed(2)}%</span></td>`+
+      `<td>${fmt(r.p95_ms)}</td><td>${r.last_seen}</td></tr>`;
+  }).join("");
+}
+
+function baseChart(id, type, extra){
+  return new Chart(document.getElementById(id), Object.assign({
+    type, options:{responsive:true, maintainAspectRatio:false, animation:false,
+      plugins:{legend:{labels:{usePointStyle:true}}}}
+  }, extra));
+}
+
+charts.trend = baseChart("c-trend","line",{data:{labels:DAYS, datasets:[{
+  label:"Requests", data:[], borderColor:COLORS[0], backgroundColor:COLORS[0]+"20",
+  fill:true, tension:.3, pointRadius:3}]},
+  options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false}},
+    scales:{x:{grid:{display:false}},y:{ticks:{callback:v=>(v/1000)+"k"}}}}});
+
+charts.status = baseChart("c-status","doughnut",{data:{
+  labels:Object.keys(STATUS),
+  datasets:[{data:Object.values(STATUS), backgroundColor:COLORS, borderColor:"#fff", borderWidth:2}]},
+  options:{responsive:true,maintainAspectRatio:false,animation:false,cutout:"60%",
+    plugins:{legend:{position:"right",labels:{usePointStyle:true}},
+      tooltip:{callbacks:{label:c=>c.label+": "+c.parsed+"%"}}}}});
+
+charts.routes = baseChart("c-routes","bar",{data:{labels:[],datasets:[{data:[],
+  backgroundColor:COLORS[0]+"CC", borderRadius:4}]},
+  options:{responsive:true,maintainAspectRatio:false,animation:false,indexAxis:"y",
+    plugins:{legend:{display:false}}, scales:{x:{ticks:{callback:v=>(v/1000)+"k"}}}}});
+
+charts.clients = baseChart("c-clients","bar",{data:{
+  labels:CLIENTS.map(c=>c[0]), datasets:[{data:CLIENTS.map(c=>c[1]),
+    backgroundColor:COLORS[1]+"CC", borderRadius:4}]},
+  options:{responsive:true,maintainAspectRatio:false,animation:false,indexAxis:"y",
+    plugins:{legend:{display:false}}, scales:{x:{ticks:{callback:v=>(v/1000)+"k"}}}}});
+
+opts(document.getElementById("f-gw"), [...new Set(ROUTES.map(r=>r.gw))]);
+opts(document.getElementById("f-listener"), [...new Set(ROUTES.map(r=>r.listener))]);
+document.querySelectorAll("select").forEach(s=>s.onchange=render);
+document.querySelectorAll("#tbl th").forEach(th=>th.onclick=()=>{
+  const k = th.dataset.k;
+  sortDir = sortKey===k && sortDir==="desc" ? "asc" : "desc";
+  sortKey = k; render();
+});
+render();
+</script>
+</body>
+</html>
