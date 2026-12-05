@@ -4,14 +4,30 @@ A read-only dashboard of the APIs served by an Azure Application Gateway, built 
 
 Nothing in this repository connects to Azure. There are no credentials, tenant IDs, subscription IDs, or resource names here. Those stay on the server.
 
+## Status
+
+The collector and dashboard are built and the offline self-test passes.
+They have not been run against Azure yet, because the access in
+`PERMISSIONS.md` has not been granted and the gateway is not known.
+
+```powershell
+powershell -File Update-ApiInventory.ps1 -SelfTest   # no Azure, checks the build
+powershell -File Update-ApiInventory.ps1 -Setup      # store the credential once
+powershell -File Update-ApiInventory.ps1             # query Azure, write www\index.html
+```
+
 ## What is here
 
 | File | What it is |
 |---|---|
-| `PLAN.md` | How the dashboard is built and run |
+| `Update-ApiInventory.ps1` | Reads the access logs and writes the dashboard |
+| `dashboard.template.html` | The dashboard layout. The script fills in the data |
+| `www\chart.umd.min.js` | Chart.js, kept locally so viewers need no internet |
+| `config\config.example.json` | The settings file to copy and fill in on the server |
+| `PLAN.md` | How it is built and run |
 | `PERMISSIONS.md` | The Azure roles required, and how the credential is stored |
 | `SERVER-REQUIREMENTS.md` | What the Windows Server needs |
-| `api-inventory-sample.html` | The dashboard with sample data, so the layout can be reviewed before any Azure access exists |
+| `api-inventory-sample.html` | An earlier mockup with invented data. The real output is `www\index.html` |
 
 ## What is deliberately not here
 
@@ -19,7 +35,3 @@ Nothing in this repository connects to Azure. There are no credentials, tenant I
 - Subscription IDs, resource group names, gateway names, workspace IDs
 - Log data, or anything derived from it
 - Server names, IP addresses, or account names
-
-## Status
-
-Planning stage. The sample dashboard uses invented data. Real data needs the access described in `PERMISSIONS.md`, which has not been granted yet.

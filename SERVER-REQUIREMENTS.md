@@ -98,7 +98,8 @@ C:\ApiInventory\
 - Run as the service account, whether the user is logged on or not.
 - Action: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\ApiInventory\Update-ApiInventory.ps1`
 - Stop the task if it runs longer than 30 minutes.
-- The script writes its own success or failure to `logs\`. Check it after the first run.
+- On success the script writes `www\index.html` and appends a line to
+  `logs\run.log`. Check that log after the first run.
 
 ## 10. Checklist
 

@@ -1,0 +1,6 @@
+{
+  "tenantId": "<tenant-id>",
+  "clientId": "<app-registration-client-id>",
+  "workspaceId": "<log-analytics-workspace-id>",
+  "credentialFile": "C:\\ApiInventory\\config\\credential.txt"
+}

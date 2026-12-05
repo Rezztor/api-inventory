@@ -80,25 +80,34 @@ config. This is a read-only inventory.
 
 ## 4. How it runs on the Windows Server
 
+`Update-ApiInventory.ps1` does this. It uses only Windows PowerShell 5.1.
+
 ```
-Task Scheduler (every 6h, as the service account)
-        │
-        ▼
-PowerShell 7  ── az login (service principal) ──►  Log Analytics query API
-        │                                            (KQL, aggregated, not raw)
-        ▼
-inventory.json   (one row per route, pre-aggregated)
-        │
-        ▼
-api-inventory.html   (self-contained dashboard, reads the JSON,
-                      or JSON embedded at generation time)
+Task Scheduler (every 6h, service account)
+        |
+        v
+Update-ApiInventory.ps1
+        |  token from login.microsoftonline.com (credential is DPAPI encrypted)
+        |  3 KQL queries, aggregated, against api.loganalytics.azure.com
+        v
+www\index.html   (dashboard.template.html with the data embedded)
 ```
 
+Setup on the server, in order:
+
+1. Copy `config\config.example.json` to `config\config.json` and fill in the
+   tenant id, client id, and workspace id.
+2. `powershell -File Update-ApiInventory.ps1 -Setup` and enter the client secret.
+   This writes `config\credential.txt`, encrypted for the account that ran it,
+   so run it as the service account. `config\` is gitignored.
+3. `powershell -File Update-ApiInventory.ps1` once by hand and open `www\index.html`.
+4. Add the scheduled task from `SERVER-REQUIREMENTS.md` section 9.
+
 - Aggregation happens in KQL, not in the browser. Access logs are millions of
-  rows; the dashboard only ever sees the summary (well under 1,000 rows).
-- No IIS, no database, no always-on service. A scheduled task and two files.
-- HTML is served by opening the file, or dropped into whatever internal share
-  the team already uses.
+  rows; the dashboard only ever sees the summary.
+- No IIS is required to generate the page. IIS is only needed to serve it to
+  other people (see `SERVER-REQUIREMENTS.md` section 6).
+- The script never changes anything in Azure. It only reads.
 
 ## 5. KQL shape (Log Analytics)
 
@@ -120,14 +129,16 @@ schema — confirm against a sample row before building the job.
 
 ## 6. Build phases
 
-1. **Confirm the data path** — diagnostic setting exists? which workspace?
-   One sample query returning 10 rows. (Blocked on the roles in section 3.)
-2. **Aggregation script** — PowerShell, KQL above, writes `inventory.json`.
-   Run once by hand, check the output.
-3. **Dashboard** — wire the sample HTML to the real JSON. Same file, real data.
+1. **Collector and dashboard** — done. `Update-ApiInventory.ps1` plus
+   `dashboard.template.html`. Verified with `-SelfTest` and by rendering the
+   output in a browser. Not yet run against Azure.
+2. **Confirm the data path** — diagnostic setting exists? which workspace?
+   One sample query returning rows. Blocked on the roles in section 3.
+3. **First real run** — fill in `config\config.json`, run `-Setup`, run the
+   script once by hand, check `www\index.html`.
 4. **Schedule** — Task Scheduler entry, 6h, log its own success/failure.
 5. **Diffs over time** (later) — keep the last JSON, flag routes that are new
-   or disappeared since the previous run. That is the actual "inventory" value.
+   or disappeared since the previous run. That is the actual inventory value.
 
 ## 7. Open questions
 
