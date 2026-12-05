@@ -100,8 +100,13 @@ Setup on the server, in order:
 2. `powershell -File Update-ApiInventory.ps1 -Setup` and enter the client secret.
    This writes `config\credential.txt`, encrypted for the account that ran it,
    so run it as the service account. `config\` is gitignored.
-3. `powershell -File Update-ApiInventory.ps1` once by hand and open `www\index.html`.
-4. Add the scheduled task from `SERVER-REQUIREMENTS.md` section 9.
+3. `powershell -File Test-ApiInventorySetup.ps1` and read the summary. It
+   changes nothing. It checks the machine, the stored secret, the sign-in, the
+   roles, and runs the collector's own queries against the logs. It also lists
+   the gateways, workspaces and Customer IDs it can see, which is what step 1
+   needs. Fix every FAIL before going on.
+4. `powershell -File Update-ApiInventory.ps1` once by hand and open `www\index.html`.
+5. Add the scheduled task from `SERVER-REQUIREMENTS.md` section 9.
 
 - Aggregation happens in KQL, not in the browser. Access logs are millions of
   rows; the dashboard only ever sees the summary.

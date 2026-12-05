@@ -12,6 +12,7 @@ They have not been run against Azure yet, because the access in
 
 ```powershell
 powershell -File Update-ApiInventory.ps1 -SelfTest   # no Azure, checks the build
+powershell -File Test-ApiInventorySetup.ps1          # read-only: is this machine ready, and can the app read the logs
 powershell -File Update-ApiInventory.ps1 -Setup      # store the credential once
 powershell -File Update-ApiInventory.ps1             # query Azure, write www\index.html
 ```
@@ -21,6 +22,7 @@ powershell -File Update-ApiInventory.ps1             # query Azure, write www\in
 | File | What it is |
 |---|---|
 | `Update-ApiInventory.ps1` | Reads the access logs and writes the dashboard |
+| `Test-ApiInventorySetup.ps1` | Read-only test: checks this machine, the config, the sign-in, and whether the current setup can actually query the logs |
 | `dashboard.template.html` | The dashboard layout. The script fills in the data |
 | `www\chart.umd.min.js` | Chart.js, kept locally so viewers need no internet |
 | `config\config.example.json` | The settings file to copy and fill in on the server |
@@ -35,4 +37,5 @@ powershell -File Update-ApiInventory.ps1             # query Azure, write www\in
 - Tenant ID, client ID, client secret, certificates
 - Subscription IDs, resource group names, gateway names, workspace IDs
 - Log data, or anything derived from it
+- The output of `Test-ApiInventorySetup.ps1` (saved under `reports\`, which is gitignored)
 - Server names, IP addresses, or account names

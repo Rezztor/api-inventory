@@ -2,3 +2,4 @@ config/config.json
 config/credential.txt
 www/
 logs/
+reports/

@@ -64,7 +64,7 @@ function Read-Config {
 
 function Unprotect-Credential([string]$Path) {
     if (-not (Test-Path $Path)) { throw "Credential file not found: $Path. Run with -Setup." }
-    $protected = Get-Content $Path -Raw
+    $protected = (Get-Content $Path -Raw).Trim()
     return ConvertTo-SecureString $protected
 }
 
@@ -132,7 +132,7 @@ function Invoke-Setup {
     $dir = Split-Path -Parent $cfg.credentialFile
     if ($dir -and -not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null }
     $secure = Read-Host "App registration client secret" -AsSecureString
-    ConvertFrom-SecureString $secure | Set-Content $cfg.credentialFile
+    ConvertFrom-SecureString $secure | Set-Content $cfg.credentialFile -NoNewline
     Write-Output "Credential stored for this Windows account at $($cfg.credentialFile)."
 }
 
